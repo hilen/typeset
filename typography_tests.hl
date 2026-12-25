@@ -1,6 +1,6 @@
 import std.file
 
-fixture(name: Text) = read_bytes("../../ui/tests/ports/{name}.ttf")
+fixture(name: Text) = read_bytes("../../ui/tests/ui/{name}.ttf")
 
 test typeset_fonts {
     fonts = Fonts { size: 24 }
