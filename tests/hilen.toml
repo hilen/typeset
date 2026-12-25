@@ -1,0 +1,5 @@
+[package]
+name = "typeset_tests"
+
+[dependencies]
+typeset = { path = ".." }

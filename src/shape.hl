@@ -1,0 +1,137 @@
+import C <typeset_bindings.h> {
+    Buffer = hb_buffer_t *
+    hb_buffer_create -> Buffer
+    hb_buffer_destroy Buffer
+    hb_buffer_add_utf8(buffer: Buffer, value: Text, length: I32, offset: U32, count: I32)
+    hb_buffer_get_length Buffer -> U32
+    hb_buffer_allocation_successful Buffer -> I32
+    ts_shape(font: HbFont, buffer: Buffer, rtl: Bool, script: U32)
+    ts_id(buffer: Buffer, index: I64) -> U32
+    ts_cluster(buffer: Buffer, index: I64) -> U32
+    ts_dx(buffer: Buffer, index: I64) -> I32
+    ts_dy(buffer: Buffer, index: I64) -> I32
+    ts_advance(buffer: Buffer, index: I64) -> I32
+}
+
+Glyph {
+    id: U32
+    cluster: I64
+    x: F32
+    y: F32
+    advance: F32
+}
+
+Run {
+    start: I64
+    end: I64
+    font: I64
+    rtl: Bool
+    x: F32
+    width: F32
+    glyphs: [Glyph]
+}
+
+Line {
+    start: I64
+    end: I64
+    width: F32 = 0
+    baseline: F32 = 0
+    ascent: F32
+    descent: F32
+    runs: [Run] = []
+}
+
+Segment {
+    start: I64
+    end: I64
+    font: I64
+    level: I32
+    script: U32
+}
+
+segments(items: [Cluster], lo: I64, hi: I64) {
+    spans: [Segment] = []
+    highest: I32 = 0
+    for i = lo..hi {
+        item = items[i]
+        last = spans.count - 1
+        if last >= 0 and spans[last].font == item.font and spans[last].level == item.level and spans[last].script == item.script {
+            spans[last].end = item.end
+        } else {
+            spans.append(Segment { start: item.start end: item.end font: item.font level: item.level script: item.script })
+        }
+        if item.level > highest {
+            highest = item.level
+        }
+    }
+    // Unicode bidi rule L2 reverses each nested level before its parent.
+    while highest > 0 {
+        i = 0
+        while i < spans.count {
+            if spans[i].level < highest {
+                i++
+                continue
+            }
+            left = i
+            while i < spans.count and spans[i].level >= highest {
+                i++
+            }
+            right = i - 1
+            while left < right {
+                saved = spans[left]
+                spans[left] = spans[right]
+                spans[right] = saved
+                left++
+                right--
+            }
+        }
+        highest--
+    }
+    spans
+}
+
+Fonts {
+    shape_line(value: Text, items: [Cluster], lo: I64, hi: I64, tracking: F32) -> Result<Line> {
+        start = value.size
+        if lo < items.count {
+            start = items[lo].start
+        }
+        line = Line { start: start end: start ascent: entries[0].ascent descent: entries[0].descent }
+        if hi <= lo {
+            return Ok(line)
+        }
+        line.end = items[hi - 1].end
+        spans = segments(items, lo, hi)
+        for span in spans {
+            if entries[span.font].ascent > line.ascent {
+                line.ascent = entries[span.font].ascent
+            }
+            if entries[span.font].descent > line.descent {
+                line.descent = entries[span.font].descent
+            }
+            rtl = span.level % 2 == 1
+            buffer = hb_buffer_create()
+            hb_buffer_add_utf8(buffer, value, I32(value.size), U32(span.start), I32(span.end - span.start))
+            ts_shape(entries[span.font].font, buffer, rtl, span.script)
+            if hb_buffer_allocation_successful(buffer) == 0 {
+                hb_buffer_destroy(buffer)
+                return Err("cannot allocate shaping buffer")
+            }
+            glyphs: [Glyph] = []
+            origin = line.width
+            count = I64(hb_buffer_get_length(buffer))
+            for i = 0..count {
+                cluster = I64(ts_cluster(buffer, i))
+                advance = F32(ts_advance(buffer, i)) / 64
+                if i + 1 == count or I64(ts_cluster(buffer, i + 1)) != cluster {
+                    advance += tracking
+                }
+                glyphs.append(Glyph { id: ts_id(buffer, i) cluster: cluster x: line.width + F32(ts_dx(buffer, i)) / 64 y: -F32(ts_dy(buffer, i)) / 64 advance: advance })
+                line.width += advance
+            }
+            hb_buffer_destroy(buffer)
+            line.runs.append(Run { start: span.start end: span.end font: span.font rtl: rtl x: origin width: line.width - origin glyphs: glyphs })
+        }
+        Ok(line)
+    }
+}

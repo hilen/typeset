@@ -1,0 +1,129 @@
+Style {
+    width: F32 = 0
+    inset: F32 = 0
+    tracking: F32 = 0
+    pitch: F32 = 0
+    break_words: Bool = false
+}
+
+Measurement {
+    width: F32 = 0
+    height: F32 = 0
+    lines: I64 = 0
+}
+
+Layout {
+    lines: [Line] = []
+    measurement: Measurement = Measurement {}
+}
+
+Layout {
+    append(line: Line, style: Style) {
+        height = line.ascent + line.descent
+        if style.pitch > 0 {
+            height = style.pitch
+        }
+        line.baseline = measurement.height + (height + line.ascent - line.descent) / 2
+        for i = 0..line.runs.count {
+            line.runs[i].x += style.inset
+            for j = 0..line.runs[i].glyphs.count {
+                line.runs[i].glyphs[j].x += style.inset
+                line.runs[i].glyphs[j].y += line.baseline
+            }
+        }
+        if measurement.width < line.width + 2 * style.inset {
+            measurement.width = line.width + 2 * style.inset
+        }
+        measurement.height += height
+        measurement.lines++
+        lines.append(line)
+    }
+}
+
+Fonts {
+    fit(value: Text, items: [Cluster], start: I64, stop: I64, style: Style) -> Result<I64> {
+        if style.width <= 0 {
+            return Ok(stop)
+        }
+        low = start
+        high = stop
+        probe = start + 1
+        while low < high {
+            candidate = shape_line(value, items, start, probe, style.tracking)?
+            if candidate.width + 2 * style.inset <= style.width {
+                low = probe
+                probe = start + 2 * (low - start)
+                if probe > high {
+                    probe = high
+                }
+            } else {
+                high = probe - 1
+                break
+            }
+        }
+        while low < high {
+            mid = (low + high + 1) / 2
+            candidate = shape_line(value, items, start, mid, style.tracking)?
+            if candidate.width + 2 * style.inset <= style.width {
+                low = mid
+            } else {
+                high = mid - 1
+            }
+        }
+        if low == start {
+            return Ok(start + 1)
+        }
+        if low < stop and not style.break_words and not items[low].space {
+            for i = 0..low - start {
+                if items[low - i - 1].split {
+                    return Ok(low - i)
+                }
+            }
+        }
+        Ok(low)
+    }
+
+    layout(value: Text, style: Style) -> Result<Layout> {
+        if entries.is_empty {
+            return Err("no fonts loaded")
+        }
+        if value.size >= 2147483647 {
+            return Err("text is too long")
+        }
+        items = clusters(value)?
+        result = Layout {}
+        start = 0
+        while start <= items.count {
+            stop = start
+            while stop < items.count and not items[stop].hard {
+                stop++
+            }
+            if start == stop {
+                result.append(shape_line(value, items, start, stop, style.tracking)?, style)
+            }
+            while start < stop {
+                next = fit(value, items, start, stop, style)?
+                end = next
+                if next < stop {
+                    while end > start + 1 and items[end - 1].space {
+                        end--
+                    }
+                    while next < stop and items[next].space {
+                        next++
+                    }
+                }
+                result.append(shape_line(value, items, start, end, style.tracking)?, style)
+                start = next
+            }
+            start = stop + 1
+        }
+        Ok(result)
+    }
+
+    shape(value: Text) = layout(value, Style {})
+
+    measure(value: Text, style: Style) -> Result<Measurement> {
+        result = layout(value, style)?
+        Ok(result.measurement)
+    }
+}

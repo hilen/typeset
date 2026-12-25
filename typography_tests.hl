@@ -1,0 +1,93 @@
+import std.file
+
+fixture(name: Text) = read_bytes("../../ui/tests/ports/{name}.ttf")
+
+test typeset_fonts {
+    fonts = Fonts { size: 24 }
+    fonts.add(fixture("Roboto")?)?
+    fonts.add(fixture("NotoColorEmojiCbdt")?)?
+    expect(fonts.entries[0].covers(65))
+    expect(fonts.entries[1].color)
+}
+
+test typeset_clusters {
+    fonts = Fonts { size: 20 }
+    fonts.add(fixture("Roboto")?)?
+    fonts.add(fixture("NotoColorEmojiCbdt")?)?
+    items = fonts.clusters("á😀{letter(13)}\nאב")?
+    expect(items.count == 5)
+    expect(items[1].font == 1)
+    expect(items[2].hard)
+    expect(items[3].level == 1)
+}
+
+test typeset_wrap {
+    fonts = Fonts { size: 20 }
+    fonts.add(fixture("Roboto")?)?
+    word = fonts.shape("office")?
+    expect(word.lines[0].runs[0].glyphs.count < 6)
+    style = Style { width: word.measurement.width + 5 inset: 2 pitch: 30 }
+    text = "office office\n"
+    layout = fonts.layout(text, style)?
+    expect(layout.lines.count == 3)
+    expect(layout.lines[0].end == 6)
+    expect(layout.lines[1].start == 7)
+    expect(layout.lines[2].start == text.size)
+    expect(layout.lines[1].runs[0].x == 2)
+    expect(layout.lines[1].runs[0].glyphs[0].y == layout.lines[1].baseline)
+    measured = fonts.measure(text, style)?
+    expect(measured.width == word.measurement.width + 4)
+    expect(measured.height == 90)
+}
+
+test typeset_pixels {
+    for name in ["Roboto" "TwemojiColr0" "NotoColorEmojiCbdt" "NotoColorEmojiColr1"] {
+        fonts = Fonts { size: 32 }
+        fonts.add(fixture(name)?)?
+        value = "😀"
+        if name == "Roboto" {
+            value = "A"
+        }
+        layout = fonts.shape(value)?
+        id = layout.lines[0].runs[0].glyphs[0].id
+        expect(id != 0)
+        bitmap = fonts.render(0, id)?
+        expect(bitmap.width > 0 and bitmap.height > 0)
+        expect(bitmap.rgba.count == bitmap.width * bitmap.height * 4)
+        visible = false
+        colored = false
+        for i = 0..bitmap.width * bitmap.height {
+            if bitmap.rgba[i * 4 + 3] > 0 {
+                visible = true
+            }
+            if bitmap.rgba[i * 4] != bitmap.rgba[i * 4 + 2] {
+                colored = true
+            }
+        }
+        expect(visible)
+        expect(colored == (name != "Roboto"))
+        expect(colored == bitmap.color)
+    }
+}
+
+test typeset_boundaries {
+    fonts = Fonts { size: 20 }
+    fonts.add([1 2 3]) {
+        Err(_) {}
+        Ok expect(false)
+    }
+    expect(fonts.entries.is_empty)
+    fonts.add(fixture("Roboto")?)?
+    copy = fonts.clone()
+    fonts = Fonts { size: 18 }
+    layout = copy.layout("áb\n\nc", Style { width: 1 break_words: true })?
+    expect(layout.lines.count == 4)
+    expect(layout.lines[0].end == 3)
+    expect(layout.lines[1].start == 3)
+    expect(layout.lines[2].start == layout.lines[2].end)
+    after = copy.render(0, layout.lines[0].runs[0].glyphs[0].id)?
+    expect(after.rgba.count > 0)
+    blank = copy.shape(" ")?
+    space = copy.render(0, blank.lines[0].runs[0].glyphs[0].id)?
+    expect(space.rgba.is_empty)
+}

@@ -1,0 +1,69 @@
+import std.file
+
+load_face(fonts: typeset.Fonts, name: Text) -> Result {
+    fonts.add(read_bytes("../../../ui/tests/ports/{name}.ttf")?)
+}
+
+test typeset_mixed_scripts {
+    fonts = typeset.Fonts { size: 20 }
+    load_face(fonts, "Roboto")?
+    missing = fonts.shape("ก")?
+    expect(missing.lines[0].runs[0].glyphs[0].id == 0)
+    load_face(fonts, "NotoSansThai")?
+    load_face(fonts, "NotoSansDevanagari")?
+    load_face(fonts, "cjk/NotoSansJP-Regular")?
+    load_face(fonts, "TwemojiColr0")?
+    text = "Abกขहिन्दी日本😀z"
+    shaped = fonts.shape(text)?
+    expect(shaped.lines.count == 1)
+    expected = [0 1 2 3 4 0]
+    expect(shaped.lines[0].runs.count == expected.count)
+    cursor = 0
+    advance: F32 = 0
+    for i = 0..expected.count {
+        span = shaped.lines[0].runs[i]
+        expect(span.font == expected[i])
+        expect(span.start == cursor)
+        expect(span.x == advance)
+        expect(span.width > 0)
+        for glyph in span.glyphs {
+            expect(glyph.id != 0)
+            expect(glyph.cluster >= span.start and glyph.cluster < span.end)
+            advance += glyph.advance
+        }
+        cursor = span.end
+    }
+    expect(cursor == text.size)
+    expect(advance == shaped.measurement.width)
+    emoji = shaped.lines[0].runs[4]
+    image = fonts.render(emoji.font, emoji.glyphs[0].id)?
+    expect(image.color and image.rgba.count > 0)
+}
+
+test typeset_script_wrap {
+    fonts = typeset.Fonts { size: 20 }
+    for name in ["Roboto" "NotoSansThai" "cjk/NotoSansJP-Regular" "cjk/NotoSansKR-Regular"] {
+        load_face(fonts, name)?
+    }
+    style = typeset.Style { width: 120 }
+    for text in ["日本語の文字も同じ行の中で折り返します。" "ข้อความภาษาไทยก็ตัดบรรทัดได้เช่นกัน" "한국어 문장도 단어 단위로 줄이 바뀝니다."] {
+        result = fonts.layout(text, style)?
+        expect(result.lines.count > 1)
+        for line in result.lines {
+            expect(line.end > line.start)
+            expect(line.width > 0 and line.width <= style.width)
+        }
+    }
+}
+
+test typeset_direction {
+    fonts = typeset.Fonts { size: 24 }
+    load_face(fonts, "Roboto")?
+    result = fonts.shape("abאבcd")?
+    expect(result.lines[0].runs.count == 3)
+    middle = result.lines[0].runs[1]
+    expect(middle.rtl)
+    expect(middle.glyphs[0].cluster == 4)
+    expect(middle.glyphs[1].cluster == 2)
+    expect(middle.glyphs[0].x < middle.glyphs[1].x)
+}

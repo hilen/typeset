@@ -1,0 +1,164 @@
+import C <typeset_bindings.h> {
+    Library = FT_Library
+    Face = FT_Face
+    Blob = hb_blob_t *
+    HbFace = hb_face_t *
+    HbFont = hb_font_t *
+    ts_library -> Library?
+    ts_close_library Library
+    ts_blob(data: [U8]) -> Blob?
+    hb_blob_destroy Blob
+    ts_face(lib: Library, blob: Blob) -> Face?
+    ts_close_face Face
+    ts_size(face: Face, size: I32) -> I32
+    ts_design_ascent Face -> F32
+    ts_design_descent Face -> F32
+    ts_units Face -> F32
+    ts_select_size(face: Face, strike: I32) -> I32
+    ts_font_weight(face: Face, font: HbFont, weight: F32)
+    ts_get_char_index(face: Face, code: U64) -> U32
+    ts_strikes Face -> I32
+    ts_scalable Face -> Bool
+    ts_ppem(face: Face, index: I32) -> I64
+    ts_ascent Face -> I64
+    ts_descent Face -> I64
+    ts_color Face -> Bool
+    hb_face_create(blob: Blob, index: U32) -> HbFace
+    hb_face_destroy HbFace
+    hb_font_create HbFace -> HbFont
+    hb_font_destroy HbFont
+    ts_attach(font: HbFont, library: Library, face: Face, blob: Blob) -> Bool
+    ts_retain HbFont
+    hb_ot_font_set_funcs HbFont
+    hb_font_set_scale(font: HbFont, x: I32, y: I32)
+    ts_x_height Face -> F32
+    ts_glyph_edge(font: HbFont, id: U32, bottom: Bool) -> I32
+    ts_variant(font: HbFont, id: U32, vertical: Bool, index: U32, advance: Bool) -> I32
+    hb_ot_math_get_constant(font: HbFont, index: I32) -> I32
+    hb_ot_math_get_glyph_italics_correction(font: HbFont, id: U32) -> I32
+    hb_ot_math_get_glyph_top_accent_attachment(font: HbFont, id: U32) -> I32
+    hb_font_get_glyph_h_advance(font: HbFont, id: U32) -> I32
+}
+
+Font {
+    blob: Blob
+    face: Face
+    font: HbFont
+    scale: F32
+    size: F32
+}
+
+Font {
+    shape_precision(factor: F32) {
+        units = I32(size * factor * 64 + 0.5)
+        hb_font_set_scale(font, units, units)
+    }
+
+    set_weight(weight: F32) {
+        if weight > 0 {
+            ts_font_weight(face, font, weight)
+        }
+    }
+
+    clone { ts_retain(font) }
+    drop { hb_font_destroy(font) }
+
+    ascent = if ts_scalable(face) {
+        size * ts_design_ascent(face) / ts_units(face)
+    } else {
+        F32(ts_ascent(face)) * scale / 64
+    }
+
+    descent = if ts_scalable(face) {
+        -size * ts_design_descent(face) / ts_units(face)
+    } else {
+        -F32(ts_descent(face)) * scale / 64
+    }
+    color = ts_color(face)
+    covers(code: U32) = ts_get_char_index(face, U64(code)) != 0
+}
+
+Fonts {
+    entries: [Font] = []
+    size: F32
+}
+
+Fonts {
+    add(data: [U8]) -> Result {
+        if data.is_empty or data.count > 2147483647 or not (size >= 1 and size <= 4096) {
+            return Err("invalid font data or pixel size")
+        }
+        library = ts_library() else {
+            return Err("cannot initialize FreeType")
+        }
+        blob = ts_blob(data) else {
+            ts_close_library(library)
+            return Err("cannot allocate font data")
+        }
+        face = ts_face(library, blob) else {
+            hb_blob_destroy(blob)
+            ts_close_library(library)
+            return Err("invalid font")
+        }
+        source = hb_face_create(blob, 0)
+        font = hb_font_create(source)
+        hb_face_destroy(source)
+        if not ts_attach(font, library, face, blob) {
+            hb_font_destroy(font)
+            ts_close_face(face)
+            hb_blob_destroy(blob)
+            ts_close_library(library)
+            return Err("cannot retain font data")
+        }
+        hb_ot_font_set_funcs(font)
+        units = I32(size * 64 + 0.5)
+        hb_font_set_scale(font, units, units)
+        entry = Font { blob: blob face: face font: font scale: 1 size: size }
+        if not ts_scalable(face) or ts_size(face, units) != 0 {
+            best: I32 = -1
+            distance: F32 = 0
+            for i = 0..I64(ts_strikes(face)) {
+                delta = F32(ts_ppem(face, I32(i))) / 64 - size
+                if best < 0 or delta * delta < distance {
+                    best = I32(i)
+                    distance = delta * delta
+                }
+            }
+            if best < 0 or ts_select_size(face, best) != 0 or ts_ppem(face, best) <= 0 {
+                return Err("unsupported font size")
+            }
+            entry.scale = size * 64 / F32(ts_ppem(face, best))
+        }
+        entries.append(entry)
+        Ok
+    }
+}
+
+Font {
+    x_height = ts_x_height(face)
+    units = ts_units(face)
+    math_scale { hb_font_set_scale(font, I32(units), I32(units)) }
+    constant(index: I32) = F32(hb_ot_math_get_constant(font, index))
+    identifier(code: U32) = ts_get_char_index(face, U64(code))
+    edge(id: U32, bottom: Bool) = F32(ts_glyph_edge(font, id, bottom))
+    advance(id: U32) = F32(hb_font_get_glyph_h_advance(font, id))
+    italic(id: U32) = F32(hb_ot_math_get_glyph_italics_correction(font, id))
+    accent(id: U32) = F32(hb_ot_math_get_glyph_top_accent_attachment(font, id))
+
+    variant(id: U32, target: F32, vertical: Bool) {
+        chosen = id
+        index: U32 = 0
+        while true {
+            extent = ts_variant(font, id, vertical, index, true)
+            if extent < 0 {
+                break
+            }
+            chosen = U32(ts_variant(font, id, vertical, index, false))
+            if F32(extent) >= target {
+                break
+            }
+            index++
+        }
+        chosen
+    }
+}

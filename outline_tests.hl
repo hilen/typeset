@@ -1,0 +1,67 @@
+import std.file
+
+test typeset_quadratic_coverage {
+    mask = Coverage { width: 3 height: 1 area: [0 0 0] }
+    mask.quadratic(OutlinePoint { x: 0 y: 0 }, OutlinePoint { x: 1 y: 1 }, OutlinePoint { x: 2 y: 0 })
+    expect(mask.area[0] == 0.25)
+    expect(mask.area[1] == 0)
+    expect(mask.area[2] == -0.25)
+}
+
+test typeset_cubic_coverage {
+    mask = Coverage { width: 3 height: 1 area: [0 0 0] }
+    mask.cubic(OutlinePoint { x: 0 y: 0 }, OutlinePoint { x: 0 y: 0.125 },
+        OutlinePoint { x: 2 y: 0.125 }, OutlinePoint { x: 2 y: 0 }, 0)
+    expect(mask.area[0] == 0.046875)
+    expect(mask.area[1] == 0)
+    expect(mask.area[2] == -0.046875)
+}
+
+test typeset_line_coverage {
+    mask = Coverage { width: 2 height: 1 area: [0 0] }
+    mask.line(OutlinePoint { x: 0.5 y: 0 }, OutlinePoint { x: 0.50006103515625 y: 1 })
+    expect(mask.area[0] == 0.499969482421875)
+    expect(mask.area[1] == 0.500030517578125)
+}
+
+test typeset_right_edge_coverage {
+    mask = Coverage { width: 4 height: 2 area: [0 0 0 0 0 0 0 0] }
+    mask.line(OutlinePoint { x: 0 y: 0 }, OutlinePoint { x: 4 y: 1 })
+    mask.line(OutlinePoint { x: 4 y: 1 }, OutlinePoint { x: 4 y: 0 })
+    expect(mask.area[0] == 0.125)
+    for i = 1..4 {
+        expect(mask.area[i] == 0.25)
+    }
+    expect(mask.area[4] == -0.875)
+}
+
+test typeset_fractional_outline {
+    fonts = Fonts { size: 12.5 }
+    fonts.add(fixture("Roboto")?)?
+    fonts.add(read_bytes("../../ui/native/text/LatinModernMath.otf")?)?
+    for index = 0..fonts.entries.count {
+        font = fonts.entries[index]
+        id = font.identifier(46)
+        expect(id != 0)
+        image = font.raster(id, 0.25, 0.5)?
+        expect(image.left == 1 and image.top == 1)
+        expect(image.width == 2 and image.height == 2)
+        expected: [U8] = [138 73 93 46]
+        if index == 1 {
+            expected = [107 102 54 51]
+        }
+        for i = 0..expected.count {
+            for channel = 0..4 {
+                expect(image.rgba[i * 4 + channel] == expected[i])
+            }
+        }
+        shifted = font.raster(id, 524288.25, -524287.5)?
+        expect(shifted.left == image.left + 524288)
+        expect(shifted.top == image.top + 524288)
+        expect(shifted.width == image.width and shifted.height == image.height)
+        expect(shifted.rgba.count == image.rgba.count)
+        for i = 0..image.rgba.count {
+            expect(shifted.rgba[i] == image.rgba[i])
+        }
+    }
+}

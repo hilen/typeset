@@ -1,0 +1,31 @@
+import std.file
+
+test typeset_weighted_outline {
+    fonts = typeset.Fonts { size: 23.5 }
+    load_face(fonts, "Roboto")?
+    font = fonts.entries[0]
+    expect(font.ascent > 0 and font.descent > 0)
+    expect(font.x_height > 0 and font.x_height < 1)
+    id = font.identifier(65)
+    font.set_weight(300)
+    light = font.raster(id, 0.25, 0.5)?
+    font.set_weight(800)
+    bold = font.raster(id, 0.25, 0.5)?
+    expect(light.width > 0 and bold.width > 0)
+    expect(light.rgba != bold.rgba)
+    shifted = font.raster(id, 0.75, 0.5)?
+    expect(shifted.rgba != bold.rgba)
+}
+
+test typeset_math_variant {
+    fonts = typeset.Fonts { size: 20 }
+    fonts.add(read_bytes("../../../ui/native/text/LatinModernMath.otf")?)?
+    font = fonts.entries[0]
+    font.math_scale()
+    id = font.identifier(40)
+    tall = font.variant(id, 2 * font.units, true)
+    expect(id != 0 and tall != id)
+    expect(font.edge(tall, false) > font.edge(id, false))
+    expect(font.advance(tall) > 0)
+    expect(font.constant(0) > 0)
+}

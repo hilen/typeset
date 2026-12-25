@@ -1,0 +1,252 @@
+import std.math
+
+import C <typeset_bindings.h> {
+    ts_outline(face: Face, id: U32) -> I32
+    ts_contour_end(face: Face, index: I32) -> I32
+    ts_point_x(face: Face, index: I32) -> F32
+    ts_point_y(face: Face, index: I32) -> F32
+    ts_point_tag(face: Face, index: I32) -> I32
+}
+
+OutlinePoint {
+    x: F32
+    y: F32
+    tag: I32 = 1
+}
+
+OutlinePoint {
+    lerp(b: OutlinePoint, t: F32) = OutlinePoint { x: x + t * (b.x - x) y: y + t * (b.y - y) }
+    mid(b: OutlinePoint) = lerp(b, 0.5)
+
+    distance(b: OutlinePoint) {
+        dx = b.x - x
+        dy = b.y - y
+        F32(sqrt(F64(dx * dx + dy * dy)))
+    }
+}
+
+OutlineTransform {
+    unit: F32
+    x: F32
+    y: F32
+}
+
+OutlineTransform {
+    pixel(p: OutlinePoint) = OutlinePoint { x: p.x * unit + x y: p.y * unit + y tag: p.tag }
+}
+
+Coverage {
+    width: I64
+    height: I64
+    area: [F32] = []
+}
+
+Coverage {
+    add(index: I64, amount: F32) {
+        if index >= 0 and index < area.count {
+            area[index] += amount
+        }
+    }
+
+    line(a: OutlinePoint, b: OutlinePoint) {
+        if abs(a.y - b.y) <= 0.00000011920928955078125 {
+            return
+        }
+        low = a
+        high = b
+        direction: F32 = 1
+        if a.y > b.y {
+            low = b
+            high = a
+            direction = -1
+        }
+        slope = (high.x - low.x) / (high.y - low.y)
+        x = low.x
+        if low.y < 0 {
+            x -= low.y * slope
+        }
+        for y = max(I64(0), I64(low.y))..min(height, I64(ceil(F64(high.y)))) {
+            dy = min(F32(y + 1), high.y) - max(F32(y), low.y)
+            next = x + slope * dy
+            d = dy * direction
+            x0 = min(x, next)
+            x1 = max(x, next)
+            first = I64(floor(F64(x0)))
+            last = I64(ceil(F64(x1)))
+            offset = y * width + first
+            if offset < 0 {
+                continue
+            }
+            if last <= first + 1 {
+                fraction = F32(0.5) * (x + next) - F32(first)
+                add(offset, d - d * fraction)
+                add(offset + 1, d * fraction)
+            } else {
+                scale = F32(1) / (x1 - x0)
+                left = x0 - F32(first)
+                right = x1 - F32(last) + 1
+                start = F32(0.5) * scale * (1 - left) * (1 - left)
+                end = F32(0.5) * scale * right * right
+                add(offset, d * start)
+                if last == first + 2 {
+                    add(offset + 1, d * (1 - start - end))
+                } else {
+                    second = scale * (1.5 - left)
+                    add(offset + 1, d * (second - start))
+                    for col = first + 2..last - 1 {
+                        add(y * width + col, d * scale)
+                    }
+                    before = second + F32(last - first - 3) * scale
+                    add(y * width + last - 1, d * (1 - before - end))
+                }
+                add(y * width + last, d * end)
+            }
+            x = next
+        }
+    }
+
+    quadratic(a: OutlinePoint, b: OutlinePoint, c: OutlinePoint) {
+        dx = a.x - 2 * b.x + c.x
+        dy = a.y - 2 * b.y + c.y
+        deviation = dx * dx + dy * dy
+        if deviation < 0.333 {
+            line(a, c)
+            return
+        }
+        root = F32(sqrt(F64(3 * deviation)))
+        steps = 1 + I64(F32(sqrt(F64(root))))
+        step = F32(1) / F32(steps)
+        t: F32 = 0
+        last = a
+        for i = 1..steps {
+            t += step
+            point = a.lerp(b, t).lerp(b.lerp(c, t), t)
+            line(last, point)
+            last = point
+        }
+        line(last, c)
+    }
+
+    cubic(a: OutlinePoint, b: OutlinePoint, c: OutlinePoint, d: OutlinePoint, level: I64) -> Void {
+        length = a.distance(b) + b.distance(c) + c.distance(d)
+        chord = a.distance(d)
+        tolerance: F32 = 0.35
+        if level >= 16 or length * length - chord * chord <= tolerance * tolerance {
+            line(a, d)
+            return
+        }
+        ab = a.mid(b)
+        bc = b.mid(c)
+        cd = c.mid(d)
+        l = ab.mid(bc)
+        r = bc.mid(cd)
+        m = l.mid(r)
+        cubic(a, ab, l, m, level + 1)
+        cubic(m, r, cd, d, level + 1)
+    }
+
+    contour(points: [OutlinePoint], first: I64, end: I64, transform: OutlineTransform) {
+        start = points[first]
+        at = first + 1
+        if start.tag == 0 {
+            last = points[end - 1]
+            start = last
+            if last.tag == 0 {
+                start = last.mid(points[first])
+            }
+            at = first
+        }
+        start = transform.pixel(start)
+        current = start
+        while at < end {
+            point = transform.pixel(points[at])
+            at++
+            if point.tag == 1 {
+                line(current, point)
+                current = point
+            } else if point.tag == 0 {
+                next = start
+                if at < end {
+                    if points[at].tag == 0 {
+                        next = transform.pixel(points[at - 1].mid(points[at]))
+                    } else {
+                        next = transform.pixel(points[at])
+                        at++
+                    }
+                }
+                quadratic(current, point, next)
+                current = next
+            } else if at < end {
+                control = transform.pixel(points[at])
+                at++
+                next = start
+                if at < end {
+                    next = transform.pixel(points[at])
+                    at++
+                }
+                cubic(current, point, control, next, 0)
+                current = next
+            }
+        }
+        line(current, start)
+    }
+}
+
+Font {
+    raster(id: U32, x: F32, y: F32) -> Result<Bitmap> {
+        if color or not ts_scalable(face) {
+            return render(id)
+        }
+        count = ts_outline(face, id)
+        if count <= 0 {
+            return render(id)
+        }
+        unit = size / ts_units(face)
+        points: [OutlinePoint] = []
+        whole_x = I64(x)
+        whole_y = I64(y)
+        fraction_x = x - F32(whole_x)
+        fraction_y = y - F32(whole_y)
+        left = ts_point_x(face, 0)
+        right = left
+        top = -ts_point_y(face, 0)
+        bottom = top
+        last = ts_contour_end(face, count - 1)
+        for i = 0..I64(last) + 1 {
+            px = ts_point_x(face, I32(i))
+            py = -ts_point_y(face, I32(i))
+            left = min(left, px)
+            right = max(right, px)
+            top = min(top, py)
+            bottom = max(bottom, py)
+            points.append(OutlinePoint { x: px y: py tag: ts_point_tag(face, I32(i)) })
+        }
+        x0 = I64(floor(F64(left * unit + fraction_x)))
+        y0 = I64(floor(F64(top * unit + fraction_y)))
+        w = I64(ceil(F64(right * unit + fraction_x))) - x0
+        h = I64(ceil(F64(bottom * unit + fraction_y))) - y0
+        if w <= 0 or h <= 0 or w * h > 16777216 {
+            return render(id)
+        }
+        transform = OutlineTransform { unit: unit x: fraction_x - F32(x0) y: fraction_y - F32(y0) }
+        mask = Coverage { width: w height: h }
+        mask.area.reserve(w * h)
+        for i = 0..w * h { mask.area.append(0) }
+        first = 0
+        for i = 0..I64(count) {
+            end = I64(ts_contour_end(face, I32(i))) + 1
+            mask.contour(points, first, end, transform)
+            first = end
+        }
+        result = Bitmap { left: whole_x + x0 top: -whole_y - y0 width: w height: h color: false }
+        result.rgba.reserve(w * h * 4)
+        // The right edge of a row shares a slot with the start of the next row.
+        level: F32 = 0
+        for delta in mask.area {
+            level += delta
+            alpha = U8(min(F32(1), abs(level)) * 255)
+            for channel = 0..4 { result.rgba.append(alpha) }
+        }
+        Ok(result)
+    }
+}

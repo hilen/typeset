@@ -1,0 +1,11 @@
+[package]
+name = "typeset"
+version = "0.1.0"
+
+[native]
+harfbuzz = ">=2.8"
+freetype2 = ">=24.0"
+icu-uc = "*"
+icu-i18n = "*"
+cairo-ft = ">=1.18"
+fontconfig = "*"
