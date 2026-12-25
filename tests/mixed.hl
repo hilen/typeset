@@ -67,3 +67,16 @@ test typeset_direction {
     expect(middle.glyphs[1].cluster == 2)
     expect(middle.glyphs[0].x < middle.glyphs[1].x)
 }
+
+test typeset_color_layers {
+    fonts = typeset.Fonts { size: 40 }
+    load_face(fonts, "NotoColorEmojiColr1")?
+    text = fonts.shape("🐶😀")?
+    row = text.lines[0].runs[0]
+    dog = fonts.render(0, row.glyphs[0].id)?
+    expect(dog.color)
+    edge = 4 * ((dog.top - 30) * dog.width + 24 - dog.left)
+    expect(dog.rgba[edge + 3] > 128 and dog.rgba[edge + 3] < 180)
+    face = fonts.render(0, row.glyphs[1].id)?
+    expect(face.color and not face.rgba.is_empty)
+}

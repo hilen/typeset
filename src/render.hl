@@ -19,7 +19,7 @@ import C <typeset_bindings.h> {
     cairo_destroy Context
     cairo_set_font_face(context: Context, font: PaintFace)
     cairo_set_font_size(context: Context, size: F64)
-    ts_show(context: Context, id: U32, x: F64, y: F64)
+    ts_show(context: Context, face: Face, id: U32, x: F64, y: F64)
     ts_ok Context -> Bool
     ts_pixel(surface: Surface, x: I32, y: I32) -> U32
 }
@@ -45,7 +45,7 @@ Font {
         cairo_set_font_face(context, source)
         cairo_font_face_destroy(source)
         cairo_set_font_size(context, F64(size))
-        ts_show(context, id, F64(edge), F64(2 * edge))
+        ts_show(context, face, id, F64(edge), F64(2 * edge))
         valid = ts_ok(context)
         cairo_destroy(context)
         if not valid {

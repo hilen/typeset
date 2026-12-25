@@ -145,7 +145,7 @@ static cairo_font_face_t *ts_cairo_face(hb_blob_t *blob) {
     data->library = ts_library();
     if (data->library) data->face = ts_face(data->library, blob);
     if (!data->face) { ts_release(data); return NULL; }
-    cairo_font_face_t *font = cairo_ft_font_face_create_for_ft_face(data->face, FT_LOAD_COLOR);
+    cairo_font_face_t *font = cairo_ft_font_face_create_for_ft_face(data->face, FT_LOAD_COLOR | FT_LOAD_NO_HINTING);
     if (cairo_font_face_set_user_data(font, &key, data, ts_release)) {
         cairo_font_face_destroy(font);
         ts_release(data);
@@ -156,7 +156,50 @@ static cairo_font_face_t *ts_cairo_face(hb_blob_t *blob) {
 static cairo_surface_t *ts_surface(int32_t w, int32_t h) {
     return cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, h);
 }
-static void ts_show(cairo_t *cr, uint32_t id, double x, double y) {
+static bool ts_solid_layers(cairo_t *cr, FT_Face face, uint32_t id, double x, double y) {
+    FT_OpaquePaint root = {0};
+    FT_COLR_Paint paint;
+    FT_Palette_Data info;
+    FT_Color *palette;
+    if (!FT_Get_Color_Glyph_Paint(face, id, FT_COLOR_NO_ROOT_TRANSFORM, &root) ||
+        !FT_Get_Paint(face, root, &paint) || paint.format != FT_COLR_PAINTFORMAT_COLR_LAYERS ||
+        FT_Palette_Data_Get(face, &info) || FT_Palette_Select(face, 0, &palette) || !palette)
+        return false;
+
+    FT_LayerIterator iter = paint.u.colr_layers.layer_iterator;
+    FT_OpaquePaint layer = {0};
+    // Discard the partial glyph if Cairo needs to handle a transform or gradient.
+    cairo_push_group(cr);
+    for (unsigned i = 0; i < iter.num_layers; i++) {
+        FT_COLR_Paint shape, fill;
+        if (!FT_Get_Paint_Layers(face, &iter, &layer) || !FT_Get_Paint(face, layer, &shape) ||
+            shape.format != FT_COLR_PAINTFORMAT_GLYPH ||
+            !FT_Get_Paint(face, shape.u.glyph.paint, &fill) || fill.format != FT_COLR_PAINTFORMAT_SOLID ||
+            fill.u.solid.color.palette_index >= info.num_palette_entries) {
+            cairo_pattern_destroy(cairo_pop_group(cr));
+            return false;
+        }
+        FT_Color color = palette[fill.u.solid.color.palette_index];
+        cairo_glyph_t glyph = {shape.u.glyph.glyphID, x, y};
+        cairo_save(cr);
+        cairo_glyph_path(cr, &glyph, 1);
+        cairo_clip_preserve(cr);
+        // A separate group preserves both the clip and the fill coverage at the edge.
+        cairo_push_group(cr);
+        cairo_set_source_rgba(cr, color.red / 255., color.green / 255., color.blue / 255.,
+                              color.alpha / 255. * fill.u.solid.color.alpha / 16384.);
+        cairo_fill(cr);
+        cairo_pop_group_to_source(cr);
+        cairo_paint(cr);
+        cairo_restore(cr);
+    }
+    cairo_pop_group_to_source(cr);
+    cairo_paint(cr);
+    return true;
+}
+
+static void ts_show(cairo_t *cr, FT_Face face, uint32_t id, double x, double y) {
+    if (ts_solid_layers(cr, face, id, x, y)) return;
     cairo_glyph_t glyph = {id, x, y};
     cairo_show_glyphs(cr, &glyph, 1);
 }
