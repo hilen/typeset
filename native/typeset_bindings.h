@@ -77,7 +77,11 @@ static UBreakIterator *ts_breaks(const char *text, int32_t length, bool lines) {
 }
 static void ts_close_breaks(UBreakIterator *it) { ubrk_close(it); }
 static int32_t ts_next(UBreakIterator *it) { return ubrk_next(it); }
-static bool ts_hard(UBreakIterator *it) { return ubrk_getRuleStatus(it) >= UBRK_LINE_HARD; }
+static bool ts_hard(uint32_t code) {
+    int32_t kind = u_getIntPropertyValue(code, UCHAR_LINE_BREAK);
+    return kind == U_LB_MANDATORY_BREAK || kind == U_LB_CARRIAGE_RETURN ||
+           kind == U_LB_LINE_FEED || kind == U_LB_NEXT_LINE;
+}
 static uint32_t ts_code(const char *text, int32_t i, int32_t end) {
     UChar32 code;
     U8_NEXT(text, i, end, code);

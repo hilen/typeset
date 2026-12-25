@@ -4,7 +4,7 @@ import C <typeset_bindings.h> {
     Wide = UChar *
     ts_breaks(value: Text, length: I32, lines: Bool) -> Breaks?
     ts_next Breaks -> I32
-    ts_hard Breaks -> Bool
+    ts_hard U32 -> Bool
     ts_close_breaks Breaks
     ts_code(value: Text, offset: I32, end: I32) -> U32
     ts_ignored U32 -> Bool
@@ -109,7 +109,7 @@ Fonts {
                     codes.append(c)
                 }
             }
-            hard = line == end and ts_hard(lines)
+            hard = ts_hard(first)
             if ts_common(script) and prior != 0 {
                 script = prior
             }
