@@ -69,16 +69,13 @@ Coverage {
             dy = min(F32(y + 1), high.y) - max(F32(y), low.y)
             next = x + slope * dy
             d = dy * direction
-            x0 = min(x, next)
-            x1 = max(x, next)
+            x0 = max(F32(0), min(x, next))
+            x1 = max(F32(0), max(x, next))
             first = I64(floor(F64(x0)))
             last = I64(ceil(F64(x1)))
             offset = y * width + first
-            if offset < 0 {
-                continue
-            }
             if last <= first + 1 {
-                fraction = F32(0.5) * (x + next) - F32(first)
+                fraction = F32(0.5) * (x0 + x1) - F32(first)
                 add(offset, d - d * fraction)
                 add(offset + 1, d * fraction)
             } else {

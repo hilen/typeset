@@ -24,6 +24,13 @@ test typeset_line_coverage {
     expect(mask.area[1] == 0.500030517578125)
 }
 
+test typeset_left_edge_rounding {
+    mask = Coverage { width: 2 height: 1 area: [0 0] }
+    mask.line(OutlinePoint { x: -0.0000001 y: 0 }, OutlinePoint { x: -0.0000001 y: 1 })
+    mask.line(OutlinePoint { x: 1 y: 1 }, OutlinePoint { x: 1 y: 0 })
+    expect(mask.area[0] == 1 and mask.area[1] == -1)
+}
+
 test typeset_right_edge_coverage {
     mask = Coverage { width: 4 height: 2 area: [0 0 0 0 0 0 0 0] }
     mask.line(OutlinePoint { x: 0 y: 0 }, OutlinePoint { x: 4 y: 1 })
