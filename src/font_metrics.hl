@@ -1,0 +1,22 @@
+import C <font_metrics.h> {
+    ts_columns U32 -> I32
+    ts_complex_break U32 -> Bool
+    ts_separator_break(before: U32, after: U32) -> Bool
+    ts_decoration_metrics(data: [U8], size: F32, mut values: [F32])
+    ts_start_bearing(data: [U8], glyph: U32, size: F32) -> F32
+    ts_match_font(code: U32, family: Bool, emoji: Bool) -> CText
+}
+
+character_columns(code: U32) = ts_columns(code)
+
+complex_break(code: U32) = ts_complex_break(code)
+
+separator_break(before: U32, after: U32) = ts_separator_break(before, after)
+
+decoration_metrics(data: [U8], size: F32, mut values: [F32]) {
+    ts_decoration_metrics(data, size, values)
+}
+
+start_bearing(data: [U8], glyph: U32, size: F32) = ts_start_bearing(data, glyph, size)
+
+match_font(code: U32, family: Bool, emoji: Bool) -> Text = ts_match_font(code, family, emoji)

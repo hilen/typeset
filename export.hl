@@ -7,3 +7,11 @@ Line
 Run
 Glyph
 Bitmap
+character_columns
+complex_break
+separator_break
+decoration_metrics
+start_bearing
+match_font
+scalar_at
+is_common_script
