@@ -1,6 +1,6 @@
 import std.file
 
-fixture(name: Text) = read_bytes("../../ui/tests/ui/{name}.ttf")
+fixture(name: Text) = read_bytes("../ui/tests/ui/{name}.ttf")
 
 test typeset_fonts {
     fonts = Fonts { size: 24 }
@@ -90,4 +90,26 @@ test typeset_boundaries {
     blank = copy.shape(" ")?
     space = copy.render(0, blank.lines[0].runs[0].glyphs[0].id)?
     expect(space.rgba.is_empty)
+}
+
+test typeset_font_lookup {
+    path = match_folder("../ui/tests/ui", 65, false, false, 1)
+    expect(not path.is_empty)
+    family = match_folder("../ui/tests/ui", 65, true, false, 1)
+    expect(not family.is_empty)
+    system = match_font(65, false, false)
+    expect(not system.is_empty)
+}
+
+test typeset_font_metrics {
+    bytes = fixture("Roboto")?
+    values = [F32(0) 0 0 0]
+    decoration_metrics(bytes, 24, values)
+    expect(values[0] < 0 and values[1] > 0)
+    expect(values[2] > 0 and values[3] > 0)
+    expect(character_columns(9) == 0)
+    expect(character_columns(65) == 1)
+    expect(character_columns(769) == 0)
+    expect(character_columns(26085) == 2)
+    expect(complex_break(3585))
 }

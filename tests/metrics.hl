@@ -3,7 +3,7 @@ import typeset
 
 test line_end_is_not_a_newline {
     fonts = Fonts { size: 32 }
-    fonts.add(read_bytes("../../../ui/native/text/Roboto-Regular.ttf")?)?
+    fonts.add(read_bytes("../../ui/native/text/Roboto-Regular.ttf")?)?
     expect(fonts.shape(" ")?.lines.count == 1)
     expect(fonts.shape("Add")?.lines.count == 1)
     expect(fonts.shape("Add\n")?.lines.count == 2)
@@ -30,7 +30,7 @@ test typeset_weighted_outline {
 
 test typeset_math_variant {
     fonts = typeset.Fonts { size: 20 }
-    fonts.add(read_bytes("../../../ui/native/text/LatinModernMath.otf")?)?
+    fonts.add(read_bytes("../../ui/native/text/LatinModernMath.otf")?)?
     font = fonts.entries[0]
     font.math_scale()
     id = font.identifier(40)

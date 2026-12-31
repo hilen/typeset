@@ -1,11 +1,8 @@
 [package]
 name = "typeset"
-version = "0.1.0"
+version = "0.1.1"
+portable-c = "unicode.c"
+portable-cpp = "engine.cpp"
 
-[native]
-harfbuzz = ">=2.8"
-freetype2 = ">=24.0"
-icu-uc = "*"
-icu-i18n = "*"
-cairo-ft = ">=1.18"
-fontconfig = "*"
+[dependencies]
+images = "0.1.1"

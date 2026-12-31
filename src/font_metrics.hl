@@ -1,10 +1,12 @@
+import std { file system }
+
 import C <font_metrics.h> {
     ts_columns U32 -> I32
     ts_complex_break U32 -> Bool
     ts_separator_break(before: U32, after: U32) -> Bool
     ts_decoration_metrics(data: [U8], size: F32, mut values: [F32])
     ts_start_bearing(data: [U8], glyph: U32, size: F32) -> F32
-    ts_match_font(code: U32, family: Bool, emoji: Bool) -> CText
+    ts_family(font: HbFont, mut bytes: [U8]) -> I32
 }
 
 character_columns(code: U32) = ts_columns(code)
@@ -19,4 +21,73 @@ decoration_metrics(data: [U8], size: F32, mut values: [F32]) {
 
 start_bearing(data: [U8], glyph: U32, size: F32) = ts_start_bearing(data, glyph, size)
 
-match_font(code: U32, family: Bool, emoji: Bool) -> Text = ts_match_font(code, family, emoji)
+match_folder(folder: Text, code: U32, family: Bool, color: Bool, depth: I64) -> Text {
+    if depth > 5 or not folder_exists(folder) {
+        return ""
+    }
+    names = read_folder(folder) {
+        Ok(items) items
+        Err(_) { return "" }
+    }
+    for name in names.sorted {
+        path = join_path(folder, name)
+        if folder_exists(path) and not is_symlink(path) {
+            found = match_folder(path, code, family, color, depth + 1)
+            if not found.is_empty {
+                return found
+            }
+        } else if name.ends_with(".ttf") or name.ends_with(".otf") or name.ends_with(".ttc") {
+            bytes = read_bytes(path) {
+                Ok(data) data
+                Err(_) "".bytes
+            }
+            handle = ts_font(bytes) else {
+                continue
+            }
+            face = Font { font: handle size: 16 }
+            if face.covers(code) and (not color or face.color) {
+                if not family {
+                    return path
+                }
+                data: [U8] = []
+                data.resize(512, U8(0))
+                n = I64(ts_family(face.font, data))
+                if n > 0 and n <= data.count {
+                    Text.from_bytes(data.slice(0, n - 1)) {
+                        Ok(text) { return text }
+                        Err(_) {}
+                    }
+                }
+            }
+        }
+    }
+    ""
+}
+
+match_font(code: U32, family: Bool, emoji: Bool) -> Text {
+    folders = ["/System/Library/Fonts" "/Library/Fonts" "/system/fonts" "/usr/share/fonts" "/usr/local/share/fonts"]
+    for key in ["WINDIR" "SystemRoot"] {
+        env(key) {
+            Some(root) folders.append(join_path(root, "Fonts"))
+            None {}
+        }
+    }
+    env("HOME") {
+        Some(root) {
+            for path in ["Library/Fonts" ".local/share/fonts" ".fonts"] {
+                folders.append(join_path(root, path))
+            }
+        }
+        None {}
+    }
+    for folder in folders {
+        name = match_folder(folder, code, family, emoji, 0)
+        if not name.is_empty {
+            return name
+        }
+    }
+    if emoji {
+        return match_font(code, family, false)
+    }
+    ""
+}

@@ -1,0 +1,5 @@
+[package]
+name = "letters"
+
+[dependencies]
+typeset = "0.1.1"

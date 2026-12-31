@@ -1,7 +1,7 @@
 import std.file
 
 load_face(fonts: typeset.Fonts, name: Text) -> Result {
-    fonts.add(read_bytes("../../../ui/tests/ui/{name}.ttf")?)
+    fonts.add(read_bytes("../../ui/tests/ui/{name}.ttf")?)
 }
 
 test typeset_mixed_scripts {

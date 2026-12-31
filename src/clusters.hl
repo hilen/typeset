@@ -1,7 +1,6 @@
 import C <typeset_bindings.h> {
-    Breaks = UBreakIterator *
-    Bidi = UBiDi *
-    Wide = UChar *
+    Breaks = TsBreaks
+    Bidi = TsBidi
     ts_breaks(value: Text, length: I32, lines: Bool) -> Breaks?
     ts_next Breaks -> I32
     ts_hard U32 -> Bool
@@ -12,9 +11,7 @@ import C <typeset_bindings.h> {
     ts_space U32 -> Bool
     ts_script U32 -> U32
     ts_common U32 -> Bool
-    ts_utf16(value: Text, length: I32) -> Wide?
-    ts_free_text Wide
-    ts_bidi(data: Wide, length: I32) -> Bidi?
+    ts_bidi(data: Text, length: I32) -> Bidi?
     ts_close_bidi Bidi
     ts_level(b: Bidi, index: I32) -> I32
 }
@@ -58,34 +55,27 @@ Fonts {
             return Ok(result)
         }
         n = I32(value.size)
-        wide = ts_utf16(value, n) else {
-            return Err("invalid text")
-        }
-        bidi = ts_bidi(wide, I32(value.utf16_length)) else {
-            ts_free_text(wide)
+        bidi = ts_bidi(value, n) else {
             return Err("cannot resolve text directions")
         }
         chars = ts_breaks(value, n, false) else {
             ts_close_bidi(bidi)
-            ts_free_text(wide)
             return Err("cannot find character boundaries")
         }
         lines = ts_breaks(value, n, true) else {
             ts_close_breaks(chars)
             ts_close_bidi(bidi)
-            ts_free_text(wide)
             return Err("cannot find line breaks")
         }
         line = ts_next(lines)
         start = 0
-        unit: I32 = 0
         prior: U32 = 0
         while start < value.size {
             end = ts_next(chars)
             if end <= I32(start) {
                 break
             }
-            level = ts_level(bidi, unit)
+            level = ts_level(bidi, I32(start))
             codes: [U32] = []
             emoji = false
             first = ts_code(value, I32(start), end)
@@ -96,10 +86,6 @@ Fonts {
                     continue
                 }
                 c = ts_code(value, I32(i), end)
-                unit++
-                if c > 65535 {
-                    unit++
-                }
                 if ts_emoji(c) or c == 65039 or c == 8419 {
                     emoji = true
                 } else if c == 65038 {
@@ -127,7 +113,6 @@ Fonts {
         ts_close_breaks(lines)
         ts_close_breaks(chars)
         ts_close_bidi(bidi)
-        ts_free_text(wide)
         if start != value.size {
             return Err("incomplete text segmentation")
         }

@@ -1,27 +1,14 @@
+import std.math
 import C <typeset_bindings.h> {
-    ts_render(face: Face, id: U32) -> I32
-    ts_left Face -> I32
-    ts_top Face -> I32
-    ts_width Face -> I32
-    ts_height Face -> I32
-    ts_mode Face -> I32
-    ts_sample(face: Face, x: I64, y: I64) -> U8
-    ts_paint(face: Face, id: U32) -> Bool
-    Surface = cairo_surface_t *
-    Context = cairo_t *
-    PaintFace = cairo_font_face_t *
-    ts_cairo_face Blob -> PaintFace?
-    cairo_font_face_destroy PaintFace
-    ts_surface(width: I32, height: I32) -> Surface
-    cairo_surface_destroy Surface
-    cairo_surface_flush Surface
-    cairo_create Surface -> Context
-    cairo_destroy Context
-    cairo_set_font_face(context: Context, font: PaintFace)
-    cairo_set_font_size(context: Context, size: F64)
-    ts_show(context: Context, face: Face, id: U32, x: F64, y: F64)
-    ts_ok Context -> Bool
-    ts_pixel(surface: Surface, x: I32, y: I32) -> U32
+    GlyphImage = TsImage
+    ts_render(font: HbFont, id: U32, size: F32) -> GlyphImage?
+    ts_left GlyphImage -> I32
+    ts_top GlyphImage -> I32
+    ts_width GlyphImage -> I32
+    ts_height GlyphImage -> I32
+    ts_pixel(surface: GlyphImage, x: I32, y: I32) -> U32
+    hb_raster_image_destroy GlyphImage
+    ts_png(font: HbFont, id: U32, mut bytes: [U8]) -> I64
 }
 
 Bitmap {
@@ -34,106 +21,55 @@ Bitmap {
 }
 
 Font {
-    paint(id: U32) -> Result<Bitmap> {
-        source = ts_cairo_face(blob) else {
-            return Err("cannot open color font")
-        }
-        edge = I32(size + 1)
-        side = edge * 3
-        surface = ts_surface(side, side)
-        context = cairo_create(surface)
-        cairo_set_font_face(context, source)
-        cairo_font_face_destroy(source)
-        cairo_set_font_size(context, F64(size))
-        ts_show(context, face, id, F64(edge), F64(2 * edge))
-        valid = ts_ok(context)
-        cairo_destroy(context)
-        if not valid {
-            cairo_surface_destroy(surface)
-            return Err("cannot render color paint")
-        }
-        cairo_surface_flush(surface)
-        left = side
-        right: I32 = 0
-        top = side
-        bottom: I32 = 0
-        for y = 0..I64(side) {
-            for x = 0..I64(side) {
-                if ts_pixel(surface, I32(x), I32(y)) != 0 {
-                    if I32(x) < left {
-                        left = I32(x)
-                    }
-                    if I32(x) >= right {
-                        right = I32(x + 1)
-                    }
-                    if I32(y) < top {
-                        top = I32(y)
-                    }
-                    bottom = I32(y + 1)
-                }
+    embedded_image(id: U32, bytes: [U8]) -> Result<Bitmap> {
+        original = images.decode_image(bytes)?
+        height = I32(size + 0.5)
+        width = I32(max(1, (I64(original.width) * I64(height) + I64(original.height) / 2) / I64(original.height)))
+        image = original.resize(width, height)?
+        for i = 0..I64(width) * I64(height) {
+            alpha = I64(image.rgba[i * 4 + 3])
+            for c = 0..3 {
+                at = i * 4 + c
+                image.rgba[at] = U8((I64(image.rgba[at]) * alpha + 127) / 255)
             }
         }
-        if right <= left {
-            cairo_surface_destroy(surface)
-            return Err("empty color paint")
+        Ok(Bitmap { width: I64(width) height: I64(height) left: 0 top: I64(ascent) color: true rgba: image.rgba })
+    }
+
+    paint(id: U32) -> Result<Bitmap> {
+        surface = ts_render(font, id, size) else {
+            return Err("cannot render glyph {id}")
         }
-        image = Bitmap { width: I64(right - left) height: I64(bottom - top) left: I64(left - edge) top: I64(2 * edge - top) color: true }
-        for y = I64(top)..I64(bottom) {
-            for x = I64(left)..I64(right) {
-                pixel = ts_pixel(surface, I32(x), I32(y))
+        width = I64(ts_width(surface))
+        height = I64(ts_height(surface))
+        image = Bitmap { width: width height: height left: I64(ts_left(surface)) top: I64(ts_top(surface)) color: color }
+        image.rgba.reserve(width * height * 4)
+        for y = 0..height {
+            for x = 0..width {
+                pixel = ts_pixel(surface, I32(x), I32(height - 1 - y))
                 image.rgba.append(U8(pixel / 65536 % 256))
                 image.rgba.append(U8(pixel / 256 % 256))
                 image.rgba.append(U8(pixel % 256))
                 image.rgba.append(U8(pixel / 16777216))
             }
         }
-        cairo_surface_destroy(surface)
+        hb_raster_image_destroy(surface)
         Ok(image)
     }
 
     render(id: U32) -> Result<Bitmap> {
-        if color and ts_paint(face, id) {
-            return paint(id)
-        }
-        if ts_render(face, id) != 0 {
-            return Err("cannot load glyph {id}")
-        }
-        w = I64(ts_width(face))
-        h = I64(ts_height(face))
-        mode = ts_mode(face)
-        width = I64(F32(w) * scale + 0.5)
-        height = I64(F32(h) * scale + 0.5)
-        image = Bitmap { width: width height: height left: I64(F32(ts_left(face)) * scale) top: I64(F32(ts_top(face)) * scale) color: mode == 7 }
-        if width == 0 or height == 0 {
-            return Ok(image)
-        }
-        if mode != 2 and mode != 7 and mode != 1 {
-            return Err("unsupported bitmap mode {mode}")
-        }
-        for y = 0..height {
-            row = (2 * y + 1) * h / (2 * height)
-            for x = 0..width {
-                col = (2 * x + 1) * w / (2 * width)
-                if image.color {
-                    image.rgba.append(ts_sample(face, col * 4 + 2, row))
-                    image.rgba.append(ts_sample(face, col * 4 + 1, row))
-                    image.rgba.append(ts_sample(face, col * 4, row))
-                    image.rgba.append(ts_sample(face, col * 4 + 3, row))
-                } else {
-                    alpha: U8 = 0
-                    if mode == 1 {
-                        bits = I64(ts_sample(face, col / 8, row))
-                        alpha = U8(bits / (128 / (2 ^ (col % 8))) % 2 * 255)
-                    } else {
-                        alpha = ts_sample(face, col, row)
-                    }
-                    for channel = 0..4 {
-                        image.rgba.append(alpha)
-                    }
+        if color {
+            bytes: [U8] = []
+            n = ts_png(font, id, bytes)
+            if n > 0 {
+                bytes.resize(n, U8(0))
+                if ts_png(font, id, bytes) != n {
+                    return Err("invalid bitmap glyph")
                 }
+                return embedded_image(id, bytes)
             }
         }
-        Ok(image)
+        paint(id)
     }
 }
 

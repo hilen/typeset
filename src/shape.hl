@@ -1,5 +1,5 @@
 import C <typeset_bindings.h> {
-    Buffer = hb_buffer_t *
+    Buffer = TsBuffer
     hb_buffer_create -> Buffer
     hb_buffer_destroy Buffer
     hb_buffer_add_utf8(buffer: Buffer, value: Text, length: I32, offset: U32, count: I32)

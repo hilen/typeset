@@ -1,16 +1,20 @@
 # Typeset
 
-Shape text, wrap lines and render glyphs. The [manifest](hilen.toml) lists the required native libraries.
+Shape text, wrap lines and render glyphs. See the [public interface](export.hl).
+Add font data to `Fonts` in fallback order. System font lookup searches
+readable font folders. Supply font bytes for consistent output across devices.
 
-Only a mandatory line break starts a new line at the end of the text.
-A final newline adds an empty line. A carriage return followed by a line
-feed counts as one break.
+HarfBuzz handles shaping, variable fonts, math variants and color layers.
+The images package decodes embedded bitmap glyphs. SheenBidi resolves text
+direction. Libunibreak finds grapheme and line boundaries. A final newline
+adds an empty line. A carriage return followed by a line feed counts as one break.
 
-Color fonts can use bitmaps or layered outlines. Each solid outline clips its own fill. Cairo handles the full glyph if it contains gradients or transforms.
+Run `make typeset` to prepare the portable C and C++ sources. The build
+puts dependency notices in `target/licenses`. Building a universal archive
+requires Clang, LLD and llvm-objcopy.
 
-The outline rasterizer keeps coverage at the left edge of the glyph even
-when rounding places a contour just outside the bitmap.
-
-The tests use fonts from [Hilen views](https://github.com/hilen/ui). Place this repo at `dev/libs/typeset` and the views repo at `dev/ui`. Run the additional layout tests with `hl test .` from the `tests` folder.
-
-See [export.hl](export.hl) for the public interface. Run `hl test .` from the package root with the [Hilen compiler](https://github.com/hilen/hilen).
+Keep [ui](https://github.com/hilen/ui) beside this checkout for the font
+fixtures. Set `HILEN_REGISTRY` to a local registry with the exact images
+release from [hilen.toml](hilen.toml). Run `make test` for the outline and
+layout tests. The [binary consumer](tests/portable/main.hl) also needs the
+matching typeset release in that registry.

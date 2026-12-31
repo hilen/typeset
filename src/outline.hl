@@ -1,11 +1,20 @@
 import std.math
 
 import C <typeset_bindings.h> {
-    ts_outline(face: Face, id: U32) -> I32
-    ts_contour_end(face: Face, index: I32) -> I32
-    ts_point_x(face: Face, index: I32) -> F32
-    ts_point_y(face: Face, index: I32) -> F32
-    ts_point_tag(face: Face, index: I32) -> I32
+    PathHandle = TsOutline
+    ts_outline(font: HbFont, id: U32) -> PathHandle?
+    ts_path_drop PathHandle
+    ts_contours PathHandle -> I32
+    ts_contour_end(face: PathHandle, index: I32) -> I32
+    ts_point_x(face: PathHandle, index: I32) -> F32
+    ts_point_y(face: PathHandle, index: I32) -> F32
+    ts_point_tag(face: PathHandle, index: I32) -> I32
+}
+
+OutlinePath { handle: PathHandle }
+
+OutlinePath {
+    drop { ts_path_drop(handle) }
 }
 
 OutlinePoint {
@@ -191,32 +200,36 @@ Coverage {
 
 Font {
     raster(id: U32, x: F32, y: F32) -> Result<Bitmap> {
-        if color or not ts_scalable(face) {
+        if color {
             return render(id)
         }
-        count = ts_outline(face, id)
+        handle = ts_outline(font, id) else {
+            return Err("cannot load outline")
+        }
+        path = OutlinePath { handle: handle }
+        count = ts_contours(path.handle)
         if count <= 0 {
             return render(id)
         }
-        unit = size / ts_units(face)
+        unit = size / ts_units(font)
         points: [OutlinePoint] = []
         whole_x = I64(x)
         whole_y = I64(y)
         fraction_x = x - F32(whole_x)
         fraction_y = y - F32(whole_y)
-        left = ts_point_x(face, 0)
+        left = ts_point_x(path.handle, 0)
         right = left
-        top = -ts_point_y(face, 0)
+        top = -ts_point_y(path.handle, 0)
         bottom = top
-        last = ts_contour_end(face, count - 1)
+        last = ts_contour_end(path.handle, count - 1)
         for i = 0..I64(last) + 1 {
-            px = ts_point_x(face, I32(i))
-            py = -ts_point_y(face, I32(i))
+            px = ts_point_x(path.handle, I32(i))
+            py = -ts_point_y(path.handle, I32(i))
             left = min(left, px)
             right = max(right, px)
             top = min(top, py)
             bottom = max(bottom, py)
-            points.append(OutlinePoint { x: px y: py tag: ts_point_tag(face, I32(i)) })
+            points.append(OutlinePoint { x: px y: py tag: ts_point_tag(path.handle, I32(i)) })
         }
         x0 = I64(floor(F64(left * unit + fraction_x)))
         y0 = I64(floor(F64(top * unit + fraction_y)))
@@ -231,7 +244,7 @@ Font {
         for i = 0..w * h { mask.area.append(0) }
         first = 0
         for i = 0..I64(count) {
-            end = I64(ts_contour_end(face, I32(i))) + 1
+            end = I64(ts_contour_end(path.handle, I32(i))) + 1
             mask.contour(points, first, end, transform)
             first = end
         }

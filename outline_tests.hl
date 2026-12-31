@@ -45,7 +45,7 @@ test typeset_right_edge_coverage {
 test typeset_fractional_outline {
     fonts = Fonts { size: 12.5 }
     fonts.add(fixture("Roboto")?)?
-    fonts.add(read_bytes("../../ui/native/text/LatinModernMath.otf")?)?
+    fonts.add(read_bytes("../ui/native/text/LatinModernMath.otf")?)?
     for index = 0..fonts.entries.count {
         font = fonts.entries[index]
         id = font.identifier(46)

@@ -1,0 +1,64 @@
+regular = embed_bytes("../../../ui/tests/ui/Roboto.ttf")
+thai = embed_bytes("../../../ui/tests/ui/NotoSansThai.ttf")
+indic = embed_bytes("../../../ui/tests/ui/NotoSansDevanagari.ttf")
+bitmap = embed_bytes("../../../ui/tests/ui/NotoColorEmojiCbdt.ttf")
+layered = embed_bytes("../../../ui/tests/ui/NotoColorEmojiColr1.ttf")
+math_font = embed_bytes("../../../ui/native/text/LatinModernMath.otf")
+
+main {
+    fonts = typeset.Fonts { size: 24 }
+    fonts.add(regular)?
+    fonts.add(thai)?
+    fonts.add(indic)?
+    fonts.add(bitmap)?
+    word = fonts.shape("office")?
+    if word.lines[0].runs[0].glyphs.count >= 6 or word.measurement.width <= 0 {
+        exit(1)
+    }
+    text = fonts.shape("Abกขहिन्दी😀z")?
+    runs = text.lines[0].runs
+    if runs.count != 5 or runs[1].font != 1 or runs[2].font != 2 or runs[3].font != 3 {
+        exit(2)
+    }
+    picture = fonts.render(3, runs[3].glyphs[0].id)?
+    if not picture.color or picture.rgba.is_empty {
+        exit(3)
+    }
+    rtl = fonts.shape("abאבcd")?
+    middle = rtl.lines[0].runs[1]
+    if not middle.rtl or middle.glyphs[0].cluster != 4 or middle.glyphs[1].cluster != 2 {
+        exit(4)
+    }
+    wrapped = fonts.layout("office office\n", typeset.Style { width: word.measurement.width + 2 })?
+    if wrapped.lines.count != 3 or wrapped.lines[1].start != 7 {
+        exit(5)
+    }
+    font = fonts.entries[0]
+    id = font.identifier(65)
+    font.set_weight(300)
+    light = font.raster(id, 0.25, 0.5)?
+    font.set_weight(800)
+    bold = font.raster(id, 0.25, 0.5)?
+    if light.rgba.is_empty or light.rgba == bold.rgba {
+        exit(6)
+    }
+    icons = typeset.Fonts { size: 40 }
+    icons.add(layered)?
+    dog = icons.render(0, icons.entries[0].identifier(128054))?
+    edge = 4 * ((dog.top - 30) * dog.width + 24 - dog.left)
+    if not dog.color or dog.rgba[edge + 3] <= 128 or dog.rgba[edge + 3] >= 180 {
+        exit(7)
+    }
+    fonts.add(math_font)?
+    formula = fonts.entries[4]
+    formula.math_scale()
+    paren = formula.identifier(40)
+    tall = formula.variant(paren, 2 * formula.units, true)
+    if paren == tall or formula.advance(tall) <= 0 or formula.constant(0) <= 0 {
+        exit(8)
+    }
+    if typeset.character_columns(26085) != 2 or typeset.character_columns(769) != 0 {
+        exit(9)
+    }
+    print("font layout and glyphs passed")
+}
