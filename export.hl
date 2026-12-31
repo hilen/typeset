@@ -15,3 +15,12 @@ start_bearing
 match_font
 scalar_at
 is_common_script
+add_fallback
+clear_fallbacks
+use_system_fonts
+use_emoji_fonts
+enter_font_scope
+leave_font_scope
+color_fallback
+fallback_faces
+fallback_font

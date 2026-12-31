@@ -1,6 +1,7 @@
 import std.math
 import C <typeset_bindings.h> {
     GlyphImage = TsImage
+    ts_vertical_scale HbFont -> I32
     ts_render(font: HbFont, id: U32, size: F32) -> GlyphImage?
     ts_left GlyphImage -> I32
     ts_top GlyphImage -> I32
@@ -18,13 +19,30 @@ Bitmap {
     top: I64
     color: Bool
     rgba: [U8] = []
+    scale: F32 = 1
 }
 
 Font {
-    embedded_image(id: U32, bytes: [U8]) -> Result<Bitmap> {
+    embedded_image(id: U32, bytes: [U8]) = bitmap_glyph(id, bytes, false)
+
+    bitmap_glyph(id: U32, bytes: [U8], native_size: Bool) -> Result<Bitmap> {
         original = images.decode_image(bytes)?
-        height = I32(size + 0.5)
+        scale = ts_vertical_scale(font)
+        if scale <= 0 {
+            return Err("invalid bitmap font scale")
+        }
+        unit = size / F32(scale)
+        rise = edge(id, false) * unit
+        extent = rise + edge(id, true) * unit
+        height = I32(max(F32(1), extent) + 0.5)
         width = I32(max(1, (I64(original.width) * I64(height) + I64(original.height) / 2) / I64(original.height)))
+        factor: F32 = 1
+        exact = extent == F32(height) and rise == F32(I64(rise)) and I64(width) * I64(original.height) == I64(height) * I64(original.width)
+        if native_size and extent > 0 and not exact {
+            width = original.width
+            height = original.height
+            factor = extent / F32(height)
+        }
         image = original.resize(width, height)?
         for i = 0..I64(width) * I64(height) {
             alpha = I64(image.rgba[i * 4 + 3])
@@ -33,7 +51,7 @@ Font {
                 image.rgba[at] = U8((I64(image.rgba[at]) * alpha + 127) / 255)
             }
         }
-        Ok(Bitmap { width: I64(width) height: I64(height) left: 0 top: I64(ascent) color: true rgba: image.rgba })
+        Ok(Bitmap { width: I64(width) height: I64(height) left: 0 top: I64(rise / factor + 0.5) scale: factor color: true rgba: image.rgba })
     }
 
     paint(id: U32) -> Result<Bitmap> {
@@ -57,7 +75,9 @@ Font {
         Ok(image)
     }
 
-    render(id: U32) -> Result<Bitmap> {
+    render(id: U32) = render_glyph(id, false)
+
+    render_glyph(id: U32, native_size: Bool) -> Result<Bitmap> {
         if color {
             bytes: [U8] = []
             n = ts_png(font, id, bytes)
@@ -66,7 +86,7 @@ Font {
                 if ts_png(font, id, bytes) != n {
                     return Err("invalid bitmap glyph")
                 }
-                return embedded_image(id, bytes)
+                return bitmap_glyph(id, bytes, native_size)
             }
         }
         paint(id)

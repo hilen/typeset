@@ -18,3 +18,9 @@ fixtures. Set `HILEN_REGISTRY` to a local registry with the exact images
 release from [hilen.toml](hilen.toml). Run `make test` for the outline and
 layout tests. The [binary consumer](tests/portable/main.hl) also needs the
 matching typeset release in that registry.
+
+Use `Font.render` for a bitmap at the requested size. For drawing at
+fractional sizes, `Font.render_glyph` with its second argument set to
+`true` can return the original bitmap. Multiply its dimensions and offsets
+by `Bitmap.scale` when drawing. The [font tests](tests/metrics.hl) cover
+bitmap sizes and pair spacing from the font's `kern` table.

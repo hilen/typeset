@@ -120,7 +120,6 @@ Fonts {
     }
 }
 
-
 scalar_at(value: Text, offset: I32, end: I32) = ts_code(value, offset, end)
 
 is_common_script(script: U32) = ts_common(script)

@@ -1,0 +1,70 @@
+import std.file
+
+import C <fallback.h> {
+    ts_store_face [U8] -> Bool
+    ts_face_size I64 -> I64
+    ts_read_face(index: I64, mut data: [U8]) -> Bool
+    ts_system_fonts Bool
+    ts_enter_font_scope()
+    ts_leave_font_scope()
+    ts_color_fonts Bool
+    ts_use_color -> Bool
+    ts_allow_system -> Bool
+}
+
+add_fallback(data: [U8]) -> Result {
+    check = Fonts { size: 16 }
+    check.add(data)?
+    if not ts_store_face(data) {
+        return Err("cannot save fallback font")
+    }
+    Ok
+}
+
+clear_fallbacks -> Result {
+    if not ts_store_face([]) {
+        return Err("cannot reset fonts")
+    }
+    Ok
+}
+
+use_system_fonts(enabled: Bool) { ts_system_fonts(enabled) }
+
+use_emoji_fonts(enabled: Bool) -> Result {
+    if enabled {
+        check = Fonts { size: 16 }
+        check.add(read_bytes(match_font(128512, false, true))?)?
+        if not check.entries[0].color {
+            return Err("system emoji font unavailable")
+        }
+    }
+    ts_color_fonts(enabled)
+    Ok
+}
+
+enter_font_scope { ts_enter_font_scope() }
+
+leave_font_scope { ts_leave_font_scope() }
+
+color_fallback = ts_use_color
+
+fallback_faces {
+    result: [[U8]] = []
+    index = 0
+    while ts_face_size(index) > 0 {
+        data: [U8] = []
+        data.resize(ts_face_size(index), U8(0))
+        if ts_read_face(index, data) {
+            result.append(data)
+        }
+        index++
+    }
+    result
+}
+
+fallback_font(code: U32, family: Bool, emoji: Bool) {
+    if not emoji and not ts_allow_system {
+        return ""
+    }
+    match_font(code, family, emoji)
+}

@@ -21,6 +21,9 @@ import C <typeset_bindings.h> {
 
 Font {
     font: HbFont
+    design_ascent: F32 = 0
+    design_descent: F32 = 0
+    x_height: F32 = 0
     size: F32
 }
 
@@ -37,11 +40,15 @@ Font {
     }
 
     clone { ts_retain(font) }
+
     drop { hb_font_destroy(font) }
 
-    ascent = size * ts_ascent(font)
-    descent = size * ts_descent(font)
+    ascent = size * design_ascent
+
+    descent = size * design_descent
+
     color = ts_color(font)
+
     covers(code: U32) = identifier(code) != 0
 }
 
@@ -58,22 +65,28 @@ Fonts {
         font = ts_font(data) else {
             return Err("invalid font")
         }
-        units = I32(size * 64 + 0.5)
-        hb_font_set_scale(font, units, units)
-        entries.append(Font { font: font size: size })
+        entry = Font { font: font size: size design_ascent: ts_ascent(font) design_descent: ts_descent(font) x_height: ts_x_height(font) }
+        entry.shape_precision(1)
+        entries.append(entry)
         Ok
     }
 }
 
 Font {
-    x_height = ts_x_height(font)
     units = ts_units(font)
+
     math_scale { hb_font_set_scale(font, I32(units), I32(units)) }
+
     constant(index: I32) = F32(hb_ot_math_get_constant(font, index))
+
     identifier(code: U32) = ts_get_char_index(font, code)
+
     edge(id: U32, bottom: Bool) = F32(ts_glyph_edge(font, id, bottom))
+
     advance(id: U32) = F32(hb_font_get_glyph_h_advance(font, id))
+
     italic(id: U32) = F32(hb_ot_math_get_glyph_italics_correction(font, id))
+
     accent(id: U32) = F32(hb_ot_math_get_glyph_top_accent_attachment(font, id))
 
     variant(id: U32, target: F32, vertical: Bool) {

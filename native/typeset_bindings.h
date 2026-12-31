@@ -13,6 +13,12 @@ TsFont ts_font(const uint8_t *, size_t);
 void ts_retain(TsFont);
 void hb_font_destroy(TsFont);
 void hb_font_set_scale(TsFont, int32_t, int32_t);
+void hb_font_get_scale(TsFont, int32_t *, int32_t *);
+static inline int32_t ts_vertical_scale(TsFont font) {
+    int32_t scale;
+    hb_font_get_scale(font, NULL, &scale);
+    return scale;
+}
 void ts_font_weight(TsFont, float);
 float ts_units(TsFont);
 float ts_ascent(TsFont);

@@ -40,3 +40,41 @@ test typeset_math_variant {
     expect(font.advance(tall) > 0)
     expect(font.constant(0) > 0)
 }
+
+test design_metrics_do_not_depend_on_the_shaping_scale {
+    fonts = typeset.Fonts { size: 14 }
+    fonts.add(read_bytes("../../ui/native/text/Roboto-Regular.ttf")?)?
+    face = fonts.entries[0]
+    height = face.x_height
+    rise = face.ascent
+    depth = face.descent
+    face.math_scale()
+    expect(height == face.x_height)
+    expect(rise == face.ascent and depth == face.descent)
+}
+
+test embedded_bitmap_uses_the_strike_dimensions {
+    fonts = Fonts { size: 40 }
+    load_face(fonts, "NotoColorEmojiCbdt")?
+    font = fonts.entries[0]
+    id = font.identifier(128640)
+    picture = font.render(id)?
+    expect(picture.height == 47)
+    expect(picture.width == 50)
+    expect(picture.top == 37)
+    font.math_scale()
+    scaled = font.render(id)?
+    expect(scaled.height == picture.height and scaled.top == picture.top)
+    native = font.render_glyph(id, true)?
+    expect(native.height == 128 and native.width == 136 and native.top == 101)
+    expect(I64(F32(native.height) * native.scale + 0.5) == picture.height)
+}
+
+test kerning_pairs_in_the_kern_table {
+    fonts = Fonts { size: 40 }
+    load_face(fonts, "Creepster-Regular")?
+    fonts.entries[0].math_scale()
+    pair = fonts.shape("Ka")?.lines[0].runs[0].glyphs
+    expect(pair[0].advance * 64 == 499)
+    expect(pair[1].x * 64 == 494)
+}

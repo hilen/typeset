@@ -25,6 +25,7 @@ OutlinePoint {
 
 OutlinePoint {
     lerp(b: OutlinePoint, t: F32) = OutlinePoint { x: x + t * (b.x - x) y: y + t * (b.y - y) }
+
     mid(b: OutlinePoint) = lerp(b, 0.5)
 
     distance(b: OutlinePoint) {

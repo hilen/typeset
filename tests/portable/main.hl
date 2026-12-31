@@ -1,8 +1,13 @@
 regular = embed_bytes("../../../ui/tests/ui/Roboto.ttf")
+
 thai = embed_bytes("../../../ui/tests/ui/NotoSansThai.ttf")
+
 indic = embed_bytes("../../../ui/tests/ui/NotoSansDevanagari.ttf")
+
 bitmap = embed_bytes("../../../ui/tests/ui/NotoColorEmojiCbdt.ttf")
+
 layered = embed_bytes("../../../ui/tests/ui/NotoColorEmojiColr1.ttf")
+
 math_font = embed_bytes("../../../ui/native/text/LatinModernMath.otf")
 
 main {
