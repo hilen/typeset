@@ -5,4 +5,4 @@ portable-c = "unicode.c"
 portable-cpp = "engine.cpp"
 
 [dependencies]
-images = { lib = "../images/images.hllib" }
+images = "0.1.1"

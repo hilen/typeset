@@ -2,4 +2,4 @@
 name = "typeset_tests"
 
 [dependencies]
-typeset = { path = ".." }
+typeset = "0.1.1"
